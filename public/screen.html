@@ -184,7 +184,7 @@ const SLIDES = [
   () => `<div class="pk">The problem</div><h1>Everyone in this room has the <em>same problem.</em></h1><p>Notifications. Group chats. Forty open tabs. Your phone runs you, not the other way round.</p>`,
   () => `<div class="pk">The solution</div><h1>Meet <em>Calm.</em></h1><p>An AI that takes control of the chaos on your phone, so you don't have to.</p><div class="chips"><span>No app</span><span>No install</span><span>No sign-up</span></div>`,
   () => `<div class="pk">How it works</div><h1>One scan.<br><em>Five seconds.</em></h1><p>1. Scan the code. &nbsp; 2. Tap start. &nbsp; 3. Let the AI take over.</p>`,
-  () => `<div class="two"><div><div class="pk">Live demo · everyone, phones out</div><h1>Scan now.<br><em>Fix your phone.</em></h1><p>Phones in this room already calm: <b id="pc">0</b></p></div><div id="pq"></div></div>`,
+  () => `<div class="two"><div><div class="pk">Live demo · everyone, phones out</div><h1>Scan now.<br><em>Fix your phone.</em></h1><p>Phones in this room already calm: <b id="pc">0</b> · demo starts in <b id="pw">30</b></p></div><div id="pq"></div></div>`,
 ];
 let pi = 0, pT = null;
 function pitchShow() {
@@ -192,7 +192,14 @@ function pitchShow() {
   $('pitch').innerHTML = `<div class="sl">${SLIDES[pi]()}</div><div class="pn">${pi + 1} / ${SLIDES.length} · → next</div>`;
   if (pi === SLIDES.length - 1) {
     fetch('/info').then((r) => r.json()).then((i) => { if (window.QRCode && $('pq')) new QRCode($('pq'), { text: i.play, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M }); });
-    pT = setInterval(() => fetch('/s?c=0').then((r) => r.json()).then((s) => { if ($('pc')) $('pc').textContent = s.stats.humans; }), 1000);
+    // the QR slide waits 30 seconds, then the show starts whether or not everyone scanned
+    const t0 = Date.now(), WAIT = (Number(new URLSearchParams(location.search).get('wait')) || 30) * 1000;
+    pT = setInterval(() => {
+      const left = Math.ceil((WAIT - (Date.now() - t0)) / 1000);
+      if ($('pw')) $('pw').textContent = Math.max(0, left);
+      if (left <= 0) return pitchNext(1);
+      fetch('/s?c=0').then((r) => r.json()).then((s) => { if ($('pc')) $('pc').textContent = s.stats.humans; });
+    }, 1000);
   }
 }
 function pitchNext(d) {
