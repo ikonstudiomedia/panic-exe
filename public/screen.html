@@ -22,6 +22,8 @@
   .opt { display:grid; grid-template-columns:1fr auto; align-items:end; gap:4px 16px; }
   .opt .lab { font-size:min(3.6vw, 8vh); } .opt .num { font-size:min(3.6vw, 8vh); }
   .opt .bar { grid-column:1 / 3; height:22px; }
+  .crew { display:flex; align-items:flex-end; gap:14px; font-size:13px; color:var(--dim); letter-spacing:.12em; }
+  .crew img { height:24vh; filter:grayscale(1) contrast(1.2); border:1px solid var(--g); }
   #cd { font-size:min(11vw, 22vh); color:var(--r); position:absolute; right:3vw; top:2vh; }
   #flog { font-size:14px; color:var(--g); height:26vh; overflow:hidden; white-space:pre; margin:0; }
   aside { border-left:1px solid var(--line); background:rgba(10,11,12,.88); padding:16px; display:flex; flex-direction:column; gap:10px; overflow:hidden; }
@@ -72,6 +74,7 @@
 <script>
 const K = new URLSearchParams(location.search).get('k') || '';
 const host = (a) => postJSON('/host', { k: K, a });
+const NOCAM = new URLSearchParams(location.search).has('nocam');
 const SHOT = new URLSearchParams(location.search).has('shot'); // ?shot = no start overlay, for screenshots
 if (SHOT) addEventListener('DOMContentLoaded', () => $('start') && $('start').remove());
 let view = '', cueSeen = -1, flog = null, playing = false;
@@ -126,11 +129,12 @@ function render(s) {
     }, 450);
   }
   if (s.phase === 'mission') st.innerHTML = `<div class="kick">Mission ${m.i + 1} of ${m.total}</div><div id="cd" class="d">–</div><h1 class="d q">${esc(m.q)}</h1>${bars(m)}`;
-  if (s.phase === 'result') st.innerHTML = `<div class="kick">Mission ${m.i + 1} of ${m.total} · verdict</div><h1 class="d q"><span class="${r.win === 'a' ? 'g' : 'r'}">${r.pct}%</span> ${esc(r.win === 'a' ? r.la : r.lb)}</h1>${bars(m, r)}`;
+  if (s.phase === 'result') st.innerHTML = `<div class="kick">Mission ${m.i + 1} of ${m.total} · verdict</div><h1 class="d q"><span class="${r.win === 'a' ? 'g' : 'r'}">${r.pct}%</span> ${esc(r.win === 'a' ? r.la : r.lb)}</h1>${bars(m, r)}${m.type === 'game' && r.b ? `<p class="sub r">LEAKED FROM ${r.b} PHONES (staged, invented): "how to look busy at a hackathon" · "toaster dating app" · "can an AI smell fear" · "why did I scan that QR code"</p>` : ''}`;
   if (s.phase === 'stats') st.innerHTML = `<div class="kick">After analysing your collective decisions</div><h1 class="d huge">HUMANITY:<br><span class="${s.stats.survival >= 50 ? 'g' : 'r'}">${s.stats.survival}%</span> LIKELY</h1>
     <p class="sub">${s.stats.toasters} confirmed toasters. ${s.stats.chaos} chaotic decisions. Stupidity index ${s.stats.stupidity}%. All of it fictional. Mostly.</p>`;
   if (s.phase === 'reveal') st.innerHTML = `<div class="kick g">Relax</div><h1 class="d q g">YOUR PHONE WAS NEVER HACKED.</h1><h1 class="d q">HUMANITY, HOWEVER, REMAINS <span class="r">QUESTIONABLE.</span></h1>
-    <p class="sub">PANIC.EXE · One QR code. Zero dignity. Five seconds to survive.</p>`;
+    <p class="sub">PANIC.EXE · One QR code. Zero dignity. Five seconds to survive.</p>
+    ${NOCAM ? '' : '<div class="crew"><img src="/img/creators.jpg" alt="" onerror="this.parentNode.remove()"><span>BUILT BY THESE HUMANS. THEY ARE VERY SORRY.</span></div>'}`;
   if (s.phase === 'stopped') st.innerHTML = `<h1 class="d huge g">SIMULATION STOPPED</h1><p class="sub">Everything is fine. Nothing on any phone was accessed or changed.</p>`;
 }
 
@@ -166,10 +170,12 @@ addEventListener('keydown', (e) => {
   if ($('start')) return;
   const k = e.key.toLowerCase();
   if (k === ' ' || k === 'arrowright') { e.preventDefault(); host('next'); }
+  if (k === 'a') host('auto'); // the whole show on a clock, about 4 minutes
   if (k === 's') host('stats');
   if (k === 'v') host('reveal');
   if (k === 'r') host('reset');
   if (k === 'escape') host('stop');
+  if (k === 'g') host('sfx:guest'); // plays audio/guest.mp3 if you put one there (a recording someone gave you themselves)
   if (k === 'f') document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
   const ad = { 1: 'hacker', 2: 'panic', 3: 'gamer', 4: 'narrator', 5: 'corp' }[k];
   if (ad) host('line:ad_' + ad);

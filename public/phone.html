@@ -29,6 +29,17 @@
   .scan { position:relative; height:150px; border:1px solid var(--g); overflow:hidden; display:grid; place-items:center; }
   .scanbar { position:absolute; left:0; right:0; height:3px; background:var(--g); box-shadow:0 0 18px var(--g); animation:sc 2.4s linear infinite; }
   @keyframes sc { from { top:0; } to { top:100%; } }
+  .note { position:fixed; left:8px; right:8px; top:8px; z-index:60; padding:10px 14px; border-radius:16px; background:rgba(38,38,40,.94); color:#fff; box-shadow:0 8px 30px #000; transform:translateY(-140%); transition:transform .35s; }
+  .note.on { transform:none; } .note b { font-weight:300; font-size:13px; } .note span { float:right; font-size:11px; opacity:.6; } .note p { margin:4px 0 0; font-size:14px; }
+  #arena { position:relative; flex:1; min-height:300px; border:1px solid var(--r); overflow:hidden; touch-action:none; }
+  #tg { position:absolute; border:0; border-radius:50%; background:var(--r); box-shadow:0 0 0 6px rgba(255,255,255,.12); transition:left .12s, top .12s, width .12s, height .12s; }
+  #arena.hit { animation:hit .18s; } #arena.miss { animation:miss .25s; }
+  @keyframes hit { 50% { transform:scale(1.03); } } @keyframes miss { 25% { transform:translateX(-7px); } 75% { transform:translateX(7px); } }
+  .sms { align-self:flex-end; max-width:86%; background:var(--g); color:#000; border-radius:18px 18px 4px 18px; padding:12px 14px; font-size:17px; min-height:3em; } .sms p { margin:0; }
+  .feed { position:relative; border:1px solid var(--r); }
+  .feed img { width:100%; display:block; filter:grayscale(1) contrast(1.3); }
+  .feed i { position:absolute; width:24%; height:32%; border:2px solid var(--r); }
+  .feed span { position:absolute; left:6px; top:4px; font-size:11px; color:var(--r); }
   .load { height:10px; background:var(--line); } .load i { display:block; height:100%; width:0; background:var(--r); transition:width .5s linear; }
   .score { font-size:170px; text-align:center; }
   .row { display:flex; justify-content:space-between; font-size:13px; }
@@ -74,12 +85,13 @@ $('exit').onclick = () => {
   set('<h1 class="d">YOU LEFT</h1><p>The simulation is over for you. Nothing on your phone was accessed, changed or stored. You can close this tab.</p>');
 };
 
+let lastIp = '';
 async function poll() {
   if (exited || !joined) return;
   try {
     const s = await (await fetch('/p?id=' + encodeURIComponent(id), { cache: 'no-store' })).json();
     if (!s.joined) { await send({ t: 'join', name: myName }); return; } // server restarted: rejoin quietly
-    cur = s;
+    cur = s; lastIp = s.ip || lastIp;
     const key = s.phase + ':' + (s.mission ? s.mission.i : '');
     if (key !== view) { view = key; run++; (R[s.phase] || R.lobby)(s, run); }
     const n = $('n'); if (n) n.textContent = s.n;
@@ -90,9 +102,27 @@ setInterval(poll, 1000);
 // harmless facts the browser hands to every page; they stay on this phone
 function facts() {
   const ua = navigator.userAgent;
-  const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'unknown device';
+  let dev = 'unknown device', os = '';
+  let m = ua.match(/(iPhone|iPad).*? OS (\d+)[_.](\d+)/);
+  if (m) { dev = m[1]; os = `iOS ${m[2]}.${m[3]}`; }
+  else if ((m = ua.match(/Android (\d+(?:\.\d+)?)(?:; ([^;)]+))?/))) { dev = (m[2] && m[2].trim() !== 'K' ? m[2].trim() : 'Android phone'); os = `Android ${m[1]}`; }
+  else if (/Mac/.test(ua)) dev = 'Mac'; else if (/Windows/.test(ua)) dev = 'Windows PC';
+  const br = /CriOS|Chrome/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'browser';
   let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (_) {}
-  return { dev, scr: `${screen.width}x${screen.height}`, tz, lang: navigator.language || '' };
+  const c = navigator.connection || {};
+  return { dev, os, br, scr: `${screen.width}x${screen.height}@${window.devicePixelRatio || 1}x`, tz, lang: navigator.language || '',
+    net: c.effectiveType ? c.effectiveType.toUpperCase() + (c.downlink ? ` · ${c.downlink} Mbps` : '') : '',
+    cores: navigator.hardwareConcurrency || 0, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) };
+}
+// battery level: only some browsers expose it, no permission prompt; skipped silently elsewhere
+async function battery() {
+  try { const b = await Promise.race([navigator.getBattery(), sleep(400)]); return b ? `${Math.round(b.level * 100)}%${b.charging ? ' · charging' : ''}` : ''; } catch (_) { return ''; }
+}
+function banner(title, text) {
+  const n = document.createElement('div'); n.className = 'note';
+  n.innerHTML = `<b>${esc(title)}</b><span>now</span><p>${esc(text)}</p>`;
+  document.body.appendChild(n); setTimeout(() => n.classList.add('on'), 30);
+  setTimeout(() => { n.classList.remove('on'); setTimeout(() => n.remove(), 500); }, 4200);
 }
 const POPS = [
   ['SYSTEM ERROR 0x0BRUH', 'Your vibes have stopped responding.'],
@@ -104,6 +134,54 @@ const POPS = [
   ['CORPORATE AI', 'Your panic is important to us. Please hold.'],
   ['ARE YOU STILL THERE?', 'We are.'],
 ];
+
+// Minigame: hit a moving target N times before the clock ends. Each hit makes it smaller and faster.
+function game(s, me) {
+  const m = s.mission, end = Date.now() + m.left, need = m.need || 10;
+  set(`<div class="kick r">Mission ${m.i + 1} of ${m.total} // firewall</div><h2 class="d">${esc(m.q)}</h2>
+    <div class="row"><span id="gh" class="d r" style="font-size:44px">0/${need}</span><span id="gt" class="d" style="font-size:44px">–</span></div>
+    <div class="bar"><i id="gb" style="width:0"></i></div><div id="arena"><button id="tg" aria-label="target"></button></div><p id="lk" class="small">Miss and it resets your streak bonus. Fictional. Nothing leaves this phone.</p>`);
+  PX.sfx('countdown', 0.5); buzz(60);
+  const ar = $('arena'), tg = $('tg'); let hits = 0, done = !!s.voted, size = 92;
+  const move = () => { tg.style.width = tg.style.height = size + 'px'; tg.style.left = Math.random() * (ar.clientWidth - size) + 'px'; tg.style.top = Math.random() * (ar.clientHeight - size) + 'px'; };
+  const finish = (v) => { if (done) return; done = true; clearInterval(drift); send({ t: 'vote', m: m.id, v }); tg.remove(); $('lk').textContent = v === 'a' ? 'FIREWALL HELD. Wait for the others.' : 'FIREWALL DOWN.'; };
+  move(); if (done) tg.remove();
+  const drift = setInterval(() => { if (me !== run || done) return clearInterval(drift); move(); }, 900);
+  tg.onpointerdown = (e) => {
+    e.preventDefault(); e.stopPropagation(); if (done) return;
+    hits++; size = Math.max(46, size - 5); PX.synth('tick'); buzz(25);
+    $('gh').textContent = `${hits}/${need}`; $('gb').style.width = (100 * hits) / need + '%';
+    ar.classList.remove('hit'); void ar.offsetWidth; ar.classList.add('hit');
+    if (hits >= need) { PX.sfx('win', 0.5); return finish('a'); }
+    move();
+  };
+  ar.onpointerdown = () => { if (!done) { ar.classList.remove('miss'); void ar.offsetWidth; ar.classList.add('miss'); buzz(60); } };
+  clock = setInterval(() => {
+    const left = end - Date.now(), gt = $('gt');
+    if (!gt || me !== run) return clearInterval(clock);
+    gt.textContent = Math.max(0, left / 1000).toFixed(1);
+    if (left < 700) finish('b');
+  }, 100);
+}
+// Losing the minigame: a staged "embarrassing action". Nothing is sent; the page has no contacts, messages or history.
+const HISTORY = ['how to look busy at a hackathon', 'is it normal to talk to my code', 'toaster dating app', 'can an AI smell fear', 'what is a firewall (simple)', 'how to delete browser history fast', 'jobs that need no skills', 'why did I scan that QR code'];
+async function punish(s) {
+  const me = run, ex = Math.random() < 0.5;
+  PX.sfx('fail', 0.6); buzz([200, 80, 200]);
+  if (ex) {
+    const msg = 'hey. i miss you. also i just lost to a red square at a hackathon.';
+    set(`<div class="kick r">Penalty // outgoing message</div><h2 class="d r">TO: YOUR EX</h2><div class="sms"><p id="tx"></p></div><p id="st" class="small">typing…</p><div class="grow"></div><p id="tr" class="small"></p>`);
+    for (let i = 1; i <= msg.length; i++) { if (me !== run) return; const t = $('tx'); if (!t) return; t.textContent = msg.slice(0, i); await sleep(45); }
+    if (me !== run) return; $('st').textContent = 'Delivered ✓✓'; buzz(120);
+  } else {
+    set(`<div class="kick r">Penalty // sharing to main screen</div><h2 class="d r">YOUR BROWSER HISTORY</h2><pre id="term"></pre><div class="load"><i id="ld"></i></div><p id="st" class="small">uploading…</p><div class="grow"></div><p id="tr" class="small"></p>`);
+    const out = [];
+    for (let i = 0; i < 6; i++) { if (me !== run) return; const t = $('term'); if (!t) return; out.push('> ' + HISTORY[(i * 3 + s.score) % HISTORY.length]); t.textContent = out.join('\n'); $('ld').style.width = (i + 1) * 16.6 + '%'; await sleep(480); }
+    if (me !== run) return; $('st').textContent = 'Shared with everyone in the room ✓'; buzz(120);
+  }
+  await sleep(2600); if (me !== run) return;
+  const tr = $('tr'); if (tr) tr.textContent = `Staged. Nothing was sent or shared: a web page cannot read your contacts, messages or history. Score ${s.last.delta}.`;
+}
 
 const R = {
   lobby() {
@@ -117,15 +195,19 @@ const R = {
     set(`<div class="kick r">Phase 2 // system takeover</div><h1 class="d glitch r">ACCESS GRANTED</h1><pre id="term"></pre><div class="load"><i id="ld"></i></div>`);
     PX.sfx('glitch'); buzz([120, 60, 120]);
     const out = [], put = () => { const t = $('term'); if (t && me === run) t.textContent = out.join('\n'); };
+    const bat = await battery(), sid = Math.random().toString(16).slice(2, 10);
+    banner('PANIC.EXE', `Remote session ${sid} opened on this ${f.dev}`);
     const lines = [
-      '> PANIC.EXE v6.6.6 loaded', `> device: ${f.dev}`, `> display: ${f.scr}`, f.tz && `> timezone: ${f.tz}`,
-      '> analyzing life choices…', '> procrastination level: CRITICAL', '> personality: update required',
+      `> session ${sid} opened ${f.time}`, lastIp && `> source ${lastIp}`,
+      `> device: ${[f.dev, f.os, f.br].filter(Boolean).join(' · ')}`, `> display: ${f.scr}${f.cores ? ` · ${f.cores} cores` : ''}`,
+      f.net && `> network: ${f.net}`, bat && `> battery: ${bat}`, f.tz && `> locale: ${f.lang} · ${f.tz}`,
+      '> PANIC.EXE v6.6.6 loaded', '> analyzing life choices…', '> procrastination level: CRITICAL',
       '> installing artificial intelligence…', '> removing natural stupidity…', '> ERROR: stupidity cannot be removed',
     ].filter(Boolean);
     for (let i = 0; i < lines.length; i++) {
       if (me !== run) return;
       out.push(lines[i]); put(); const ld = $('ld'); if (ld) ld.style.width = Math.min(99, Math.round(((i + 1) / lines.length) * 99)) + '%';
-      await sleep(850);
+      await sleep(650);
     }
     if (me !== run) return;
     PX.sfx('malfunction'); buzz(80);
@@ -145,9 +227,17 @@ const R = {
       <div class="scan"><div class="scanbar"></div><span id="sr" class="dim">please look intelligent</span></div><p class="small">Fictional scan. No camera, no sensors.</p>`);
     PX.sfx('scan'); await sleep(3200); if (me !== run) return;
     const sr = $('sr'); if (sr) { sr.className = 'g'; sr.textContent = `RESULT: PROBABLY HUMAN (${50 + Math.floor(Math.random() * 30)}%)`; }
+    await sleep(2200); if (me !== run) return;
+    // "Found you": a photo of this room the team took earlier, with a box dropped at random. No camera is used.
+    set(`<div class="kick r">Phase 2 // locating</div><h1 class="d r glitch">FOUND YOU</h1>
+      <div class="feed"><img src="/img/cam${1 + Math.floor(Math.random() * 3)}.jpg" alt="" onerror="this.parentNode.remove()">
+      <i style="left:${8 + Math.random() * 62}%;top:${12 + Math.random() * 50}%"></i><span>● ROOM CAM</span></div>
+      <p class="small">A photo of this room taken earlier by the team. No camera is in use. The box is random.</p>`);
+    PX.sfx('impact', 0.5); buzz(120);
   },
   mission(s, me) {
     const m = s.mission, end = Date.now() + m.left;
+    if (m.type === 'game') return game(s, me);
     const choices = m.type === 'nothing'
       ? `<div class="four">${m.buttons.map((b, i) => `<button class="btn d ${i % 2 ? 'b' : 'a'}" data-v="b">${esc(b)}</button>`).join('')}</div>`
       : `<button class="btn a d" data-v="a">${esc(m.a)}</button><button class="btn b d" data-v="b">${esc(m.b)}</button>`;
@@ -171,6 +261,7 @@ const R = {
     }, 200);
   },
   result(s) {
+    if (s.mission && s.mission.type === 'game' && s.last && s.last.v !== 'a') return punish(s);
     const r = s.result || {}, l = s.last || { label: '–', delta: 0, quip: '' }, tot = (r.a + r.b) || 1;
     const good = l.delta > 0;
     set(`<div class="kick">Mission ${s.mission ? s.mission.i + 1 : ''} // verdict</div>

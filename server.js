@@ -52,7 +52,7 @@ function stats() {
 function missionView(withCounts) {
   const m = MISSIONS[S.mi];
   if (!m || (S.phase !== 'mission' && S.phase !== 'result')) return null;
-  const v = { i: S.mi, total: MISSIONS.length, id: m.id, who: m.who, q: m.q, type: m.type || 'ab', a: m.a.label, b: m.b.label, buttons: m.buttons, left: Math.max(0, S.ends - Date.now()) };
+  const v = { i: S.mi, total: MISSIONS.length, id: m.id, who: m.who, q: m.q, type: m.type || 'ab', a: m.a.label, b: m.b.label, buttons: m.buttons, need: m.need, left: Math.max(0, S.ends - Date.now()) };
   if (withCounts) {
     v.ca = 0; v.cb = 0;
     for (const p of players.values()) { if (p.votes[m.id] === 'a') v.ca++; if (p.votes[m.id] === 'b') v.cb++; }
@@ -103,7 +103,7 @@ async function closeMission() {
   for (const p of players.values()) {
     let v = p.votes[m.id] || null;
     if (!v && m.type === 'nothing') v = p.votes[m.id] = 'a'; // doing nothing was the answer
-    const o = v ? m[v] : AFK;
+    const o = v ? m[v] : m.type === 'game' ? m.b : AFK; // not playing the minigame counts as losing it
     if (v === 'a') a++;
     if (v === 'b') b++;
     if (v) p.decisions++;
@@ -129,6 +129,19 @@ async function closeMission() {
     cue({ url, who: 'hacker', text });
   }
   cue({ id: `r${S.mi + 1}${win}` });
+  if (S.auto) autoT = setTimeout(autoNext, AUTO_GAP);
+}
+
+// Auto-run: one key press plays the whole show on a fixed clock (about 4 minutes).
+const AUTO_TAKEOVER = Number(process.env.AUTO_TAKEOVER_MS) || 32000;
+const AUTO_GAP = Number(process.env.AUTO_GAP_MS) || 11000;
+const AUTO_STATS = Number(process.env.AUTO_STATS_MS) || 14000;
+let autoT = null;
+function autoNext() {
+  if (!S.auto) return;
+  if (S.mi + 1 < MISSIONS.length) return openMission(S.mi + 1);
+  showStats();
+  autoT = setTimeout(() => { if (S.auto) reveal(); }, AUTO_STATS);
 }
 function showStats() { S.phase = 'stats'; S.seq++; cue({ flush: true }); cue({ sfx: 'scan' }); cue({ id: 'stats' }); }
 function reveal() {
@@ -147,7 +160,9 @@ function act(a) {
   if (a.startsWith('line:') && LINES[a.slice(5)]) return cue({ id: a.slice(5) });
   if (a.startsWith('sfx:')) return cue({ sfx: a.slice(4).replace(/[^a-z]/g, '') });
   if (a === 'close') return closeMission();
-  clearTimeout(timer);
+  clearTimeout(timer); clearTimeout(autoT);
+  S.auto = a === 'auto'; // any manual step takes the show back from the clock
+  if (a === 'auto') { takeover(); autoT = setTimeout(() => { if (S.auto) openMission(0); }, AUTO_TAKEOVER); return; }
   if (a === 'reset') {
     for (const [id, p] of players) players.set(id, newPlayer(p.name));
     S = fresh(); cue({ flush: true, stop: true });
@@ -209,13 +224,17 @@ http.createServer((req, res) => {
   if (req.method === 'GET') {
     if (PAGES[url]) return file(res, path.join(PUB, PAGES[url]), 'text/html; charset=utf-8');
     if (ASSETS[url]) return file(res, path.join(PUB, url), ASSETS[url]);
-    if (url === '/p') return json(res, phoneView(players.get(u.searchParams.get('id') || '')));
+    if (url === '/p') {
+      // The caller's own address, last part hidden, sent back only to that phone. Never stored or shown on the main screen.
+      const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '').replace(/^::ffff:/, '').replace(/\.\d+$/, '.xxx').replace(/(:[0-9a-f]*){4}$/i, ':xxxx');
+      return json(res, Object.assign({}, phoneView(players.get(u.searchParams.get('id') || '')), { ip }));
+    }
     if (url === '/s') return json(res, screenView(Number(u.searchParams.get('c')) || 0));
     if (url === '/info') return json(res, { play: base() + '/play', local: isLocal(req), eleven: have().length > 0 });
     if (url === '/lines.json') return json(res, { chars: Object.fromEntries(Object.entries(CHAR).map(([k, c]) => [k, c.name])), lines: LINES, have: have() });
     let m = url.match(/^\/audio\/(live\/)?([a-z0-9_]+\.mp3)$/);
     if (m) return file(res, path.join(m[1] ? LIVE : AUDIO, m[2]), 'audio/mpeg', 'max-age=3600');
-    m = url.match(/^\/img\/(cam[1-3]\.jpg)$/);
+    m = url.match(/^\/img\/((?:cam[1-3]|creators)\.jpg)$/);
     if (m) return file(res, path.join(DIR, 'img', m[1]), 'image/jpeg', 'max-age=3600');
   }
   if (req.method === 'POST' && url === '/e') return body(req, (o) => json(res, onPhone(o)));

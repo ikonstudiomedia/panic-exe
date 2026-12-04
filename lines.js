@@ -39,6 +39,9 @@ const LINES = {
   r5b: ['gamer', 'You had one job! Press nothing! And you pressed everything! I cannot watch this!'],
   r6a: ['narrator', 'A surprising number claim to have read the terms. They are lying. It is a common display behaviour.'],
   r6b: ['corp', 'Thank you for accepting! You now owe us one kidney. Just kidding! We do not want the kidney.'],
+  m8: ['hacker', 'Last chance. Catch the red target ten times. Lose, and I send something embarrassing from your phone. Go.'],
+  r8a: ['gamer', 'They actually beat it. Fine. Your secrets stay secret. I hate this room.'],
+  r8b: ['hacker', 'Too slow. Messages are going out. Browser histories are going up on the big screen. Enjoy.'],
   r7a: ['narrator', 'Extraordinary. The humans sacrificed themselves for a stranger. I am told this is called kindness. It is nearly extinct.'],
   r7b: ['hacker', 'You saved yourselves. Of course you did. There was never a stranger.'],
   // Phase 4/5
@@ -91,6 +94,9 @@ const MISSIONS = [
   { id: 'm7', who: 'hacker', q: 'A stranger in this room is about to lose all their points. Save them? It costs you 15.',
     a: { label: 'SAVE THE STRANGER', pts: -15, tag: 'hero', quip: 'Noble. Expensive. Noted.' },
     b: { label: 'SAVE MYSELF', pts: 5, chaos: 1, quip: 'Efficient. Cold. Very human.' } },
+  { id: 'm8', who: 'hacker', type: 'game', need: 10, q: 'FIREWALL. Hit the red target 10 times or something embarrassing leaves this phone.',
+    a: { label: 'BEAT THE FIREWALL', pts: 25, quip: 'Fast thumbs. Your secrets stay secret.' },
+    b: { label: 'LOST THE FIREWALL', pts: -25, chaos: 1, quip: 'Too slow.' } },
 ];
 const AFK = { label: 'NO ANSWER', pts: -5, quip: 'You did not answer. The AI answered for you. Badly.' };
 
@@ -108,6 +114,8 @@ const LIVE = {
   m5b: (p, n) => `${n} of you pressed a button. The instruction was to press nothing.`,
   m6a: (p) => `${p} percent claim they read four thousand pages. ${p} percent are lying.`,
   m6b: (p) => `${p} percent accepted everything without reading. You now belong to us.`,
+  m8a: (p) => `${p} percent beat the firewall. The rest are about to have a very awkward evening.`,
+  m8b: (p) => `${p} percent lost to a red square. Sending the messages now.`,
   m7a: (p) => `${p} percent paid to save a stranger. There was no stranger. But thank you.`,
   m7b: (p) => `${p} percent saved themselves. There was never a stranger. Only a mirror.`,
 };
