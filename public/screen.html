@@ -38,6 +38,18 @@
   footer { border-top:1px solid var(--line); background:rgba(10,11,12,.94); padding:12px 22px; min-height:92px; display:flex; gap:18px; align-items:center; }
   #who { font-size:30px; color:var(--r); white-space:nowrap; }
   #cap { font-size:24px; }
+  /* ?pitch: a calm, friendly product pitch that plays before the show. The last slide hands over to PANIC.EXE. */
+  #pitch { position:fixed; inset:0; z-index:101; background:#f4f1ea; color:#14201a; display:grid; place-items:center; padding:6vh 8vw; cursor:pointer; }
+  #pitch .sl { max-width:1500px; width:100%; }
+  #pitch .pk { font-size:1.5vw; letter-spacing:.3em; text-transform:uppercase; color:#1f8f55; margin-bottom:3vh; }
+  #pitch h1 { margin:0; font-family:'Barlow Condensed', sans-serif; font-weight:900; text-transform:uppercase; font-size:min(11.5vw, 24vh); line-height:.84; letter-spacing:-.02em; }
+  #pitch h1 em { font-style:normal; color:#1f8f55; }
+  #pitch p { font-size:1.9vw; max-width:34em; margin:4vh 0 0; }
+  #pitch .chips { display:flex; gap:1.4vw; margin-top:5vh; font-size:1.5vw; } #pitch .chips span { border:1px solid #14201a; border-radius:99px; padding:.5em 1.2em; }
+  #pitch .two { display:grid; grid-template-columns:1fr auto; gap:5vw; align-items:center; }
+  #pq { background:#fff; padding:1.4vw; border-radius:1.2vw; } #pq img, #pq canvas { width:min(30vw, 52vh) !important; height:auto !important; display:block; }
+  #pitch .pn { position:fixed; right:3vw; bottom:3vh; font-size:1vw; color:#8a9189; }
+  #pitch.off { animation:poff .5s forwards; } @keyframes poff { 30% { background:#fff; } 100% { background:#000; opacity:0; } }
   #start { position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.94); display:grid; place-items:center; text-align:center; cursor:pointer; }
   body.calm #phase { border-color:var(--g); color:var(--g); }
 </style>
@@ -165,8 +177,39 @@ async function poll() {
 setInterval(poll, 500); poll();
 setInterval(() => { const cd = $('cd'); if (cd) cd.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)); }, 200);
 
-$('start').onclick = () => { PX.unlock(); $('start').remove(); $('cap').textContent = 'Speakers armed.'; $('cap').className = 'dim'; };
+// ---- pitch mode ----
+const PITCH = new URLSearchParams(location.search).has('pitch');
+const SLIDES = [
+  () => `<div class="pk">A question before we start</div><h1>Be <em>honest.</em></h1><p>How many times did you check your phone during the last pitch?</p>`,
+  () => `<div class="pk">The problem</div><h1>Everyone in this room has the <em>same problem.</em></h1><p>Notifications. Group chats. Forty open tabs. Your phone runs you, not the other way round.</p>`,
+  () => `<div class="pk">The solution</div><h1>Meet <em>Calm.</em></h1><p>An AI that takes control of the chaos on your phone, so you don't have to.</p><div class="chips"><span>No app</span><span>No install</span><span>No sign-up</span></div>`,
+  () => `<div class="pk">How it works</div><h1>One scan.<br><em>Five seconds.</em></h1><p>1. Scan the code. &nbsp; 2. Tap start. &nbsp; 3. Let the AI take over.</p>`,
+  () => `<div class="two"><div><div class="pk">Live demo · everyone, phones out</div><h1>Scan now.<br><em>Fix your phone.</em></h1><p>Phones in this room already calm: <b id="pc">0</b></p></div><div id="pq"></div></div>`,
+];
+let pi = 0, pT = null;
+function pitchShow() {
+  clearInterval(pT);
+  $('pitch').innerHTML = `<div class="sl">${SLIDES[pi]()}</div><div class="pn">${pi + 1} / ${SLIDES.length} · → next</div>`;
+  if (pi === SLIDES.length - 1) {
+    fetch('/info').then((r) => r.json()).then((i) => { if (window.QRCode && $('pq')) new QRCode($('pq'), { text: i.play, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M }); });
+    pT = setInterval(() => fetch('/s?c=0').then((r) => r.json()).then((s) => { if ($('pc')) $('pc').textContent = s.stats.humans; }), 1000);
+  }
+}
+function pitchNext(d) {
+  PX.unlock(); // the first key or click also arms the speakers
+  pi += d;
+  if (pi < 0) pi = 0;
+  if (pi < SLIDES.length) return pitchShow();
+  clearInterval(pT); $('pitch').className = 'off'; setTimeout(() => $('pitch') && $('pitch').remove(), 520);
+  $('cap').textContent = 'Speakers armed.'; host('auto'); // calm is over: the 4-minute show starts
+}
+if (PITCH && !SHOT) {
+  $('start').remove();
+  const d = document.createElement('div'); d.id = 'pitch'; document.body.appendChild(d); d.onclick = () => pitchNext(1); pitchShow();
+}
+if ($('start')) $('start').onclick = () => { PX.unlock(); $('start').remove(); $('cap').textContent = 'Speakers armed.'; $('cap').className = 'dim'; };
 addEventListener('keydown', (e) => {
+  if ($('pitch')) { if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); pitchNext(1); } if (e.key === 'ArrowLeft') pitchNext(-1); if (e.key.toLowerCase() === 'f') document.documentElement.requestFullscreen(); return; }
   if ($('start')) return;
   const k = e.key.toLowerCase();
   if (k === ' ' || k === 'arrowright') { e.preventDefault(); host('next'); }
