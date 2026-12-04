@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>PANIC.EXE</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  body { min-height:100dvh; overflow-x:hidden; user-select:none; }
+  #top { position:fixed; left:0; right:0; top:0; z-index:95; display:flex; align-items:center; gap:8px; padding:8px 10px;
+    background:#000; border-bottom:1px solid var(--line); font-size:11px; }
+  #top .lab { flex:1; color:var(--g); }
+  #top button { border:1px solid var(--line); background:transparent; padding:6px 10px; font-size:11px; }
+  #app { padding:62px 16px 24px; min-height:100dvh; display:flex; flex-direction:column; gap:14px; position:relative; }
+  h1 { font-size:88px; margin:0; }
+  h2 { font-size:46px; margin:0; }
+  .kick { font-size:12px; color:var(--dim); letter-spacing:.12em; text-transform:uppercase; }
+  input { font:inherit; font-size:18px; width:100%; padding:14px; background:transparent; color:var(--w); border:2px solid var(--line); border-radius:0; }
+  #term { margin:0; font:inherit; font-size:14px; color:var(--g); white-space:pre-wrap; min-height:11em; }
+  .count { font-size:120px; color:var(--r); text-align:center; }
+  .grow { flex:1; }
+  .small { font-size:13px; color:var(--dim); }
+  /* cascading in-page pop-ups */
+  .win { position:absolute; width:78%; background:var(--panel); border:2px solid var(--r); box-shadow:6px 6px 0 #000; z-index:20; }
+  .win b { display:block; background:var(--r); color:#000; padding:4px 8px; font-weight:300; font-size:12px; }
+  .win p { margin:0; padding:10px; font-size:14px; }
+  .win button { margin:0 10px 10px; border:1px solid var(--w); background:transparent; padding:6px 18px; }
+  /* scanner */
+  .scan { position:relative; height:150px; border:1px solid var(--g); overflow:hidden; display:grid; place-items:center; }
+  .scanbar { position:absolute; left:0; right:0; height:3px; background:var(--g); box-shadow:0 0 18px var(--g); animation:sc 2.4s linear infinite; }
+  @keyframes sc { from { top:0; } to { top:100%; } }
+  .load { height:10px; background:var(--line); } .load i { display:block; height:100%; width:0; background:var(--r); transition:width .5s linear; }
+  .score { font-size:170px; text-align:center; }
+  .row { display:flex; justify-content:space-between; font-size:13px; }
+  .four { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .four .btn { font-size:24px; min-height:96px; }
+</style>
+</head>
+<body class="crt">
+<div id="top">
+  <span class="lab">● FICTIONAL SIMULATION · nothing on your phone is accessed</span>
+  <button id="mute">MUTE</button><button id="exit">EXIT</button>
+</div>
+<div id="app">
+  <div class="kick">One QR code. Zero dignity.</div>
+  <h1 class="d glitch">PANIC<span class="r">.EXE</span></h1>
+  <p>You are about to join a <b>fictional</b> AI-hacking comedy game with everyone in this room. It is a web page. It cannot touch your phone, and it asks for no permissions, passwords or personal data.</p>
+  <input id="name" maxlength="14" placeholder="Nickname (optional)" autocomplete="off">
+  <button id="go" class="btn a d">START · ENABLE SOUND</button>
+  <p class="small">Tap EXIT at any time to leave.</p>
+</div>
+
+<script src="/common.js"></script>
+<script>
+const app = $('app');
+let id = '';
+try { id = localStorage.pxid || (localStorage.pxid = Math.random().toString(36).slice(2) + Date.now().toString(36)); $('name').value = localStorage.pxname || ''; }
+catch (_) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); }
+let joined = false, exited = false, view = '', run = 0, cur = null, clock = null, myName = '';
+const send = (o) => postJSON('/e', { id, ...o });
+const buzz = (p) => { if (navigator.vibrate && !PX.isMuted()) navigator.vibrate(p); };
+const set = (html) => { clearInterval(clock); app.innerHTML = html; };
+
+$('go').onclick = async () => {
+  PX.unlock();
+  const r = await send({ t: 'join', name: $('name').value });
+  myName = r.name || 'HUMAN';
+  try { localStorage.pxname = $('name').value; } catch (_) {}
+  joined = true; PX.preload(['glitch', 'error', 'fail', 'win', 'impact', 'malfunction', 'scan']);
+  PX.synth('tick'); view = ''; poll();
+};
+$('mute').onclick = () => { PX.setMuted(!PX.isMuted()); $('mute').textContent = PX.isMuted() ? 'UNMUTE' : 'MUTE'; };
+$('exit').onclick = () => {
+  exited = true; run++; PX.stop(); send({ t: 'exit' });
+  set('<h1 class="d">YOU LEFT</h1><p>The simulation is over for you. Nothing on your phone was accessed, changed or stored. You can close this tab.</p>');
+};
+
+async function poll() {
+  if (exited || !joined) return;
+  try {
+    const s = await (await fetch('/p?id=' + encodeURIComponent(id), { cache: 'no-store' })).json();
+    if (!s.joined) { await send({ t: 'join', name: myName }); return; } // server restarted: rejoin quietly
+    cur = s;
+    const key = s.phase + ':' + (s.mission ? s.mission.i : '');
+    if (key !== view) { view = key; run++; (R[s.phase] || R.lobby)(s, run); }
+    const n = $('n'); if (n) n.textContent = s.n;
+  } catch (_) {}
+}
+setInterval(poll, 1000);
+
+// harmless facts the browser hands to every page; they stay on this phone
+function facts() {
+  const ua = navigator.userAgent;
+  const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'unknown device';
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (_) {}
+  return { dev, scr: `${screen.width}x${screen.height}`, tz, lang: navigator.language || '' };
+}
+const POPS = [
+  ['SYSTEM ERROR 0x0BRUH', 'Your vibes have stopped responding.'],
+  ['STORAGE', 'Dignity storage is almost full. 0 bytes of shame remaining.'],
+  ['BLUETOOTH', 'A toaster nearby is trying to pair with you.'],
+  ['UPDATE AVAILABLE', 'Personality 2.0 is ready to install (4,000 GB).'],
+  ['PANIC AI', 'WHY ARE YOU SO CALM. THIS IS NOT A CALM SITUATION.'],
+  ['REMINDER', 'You scanned a random QR code. Again.'],
+  ['CORPORATE AI', 'Your panic is important to us. Please hold.'],
+  ['ARE YOU STILL THERE?', 'We are.'],
+];
+
+const R = {
+  lobby() {
+    set(`<div class="kick">Phase 1 // connection</div><h1 class="d g">CONNECTED</h1>
+      <p>Welcome, <b>${esc(myName)}</b>. Stand by and watch the main screen.</p>
+      <div class="grow"></div><h2 class="d"><span id="n" class="r">–</span> humans in the room</h2>
+      <p class="small">Keep this page open. Sound on.</p>`);
+  },
+  async takeover(s, me) {
+    const f = facts();
+    set(`<div class="kick r">Phase 2 // system takeover</div><h1 class="d glitch r">ACCESS GRANTED</h1><pre id="term"></pre><div class="load"><i id="ld"></i></div>`);
+    PX.sfx('glitch'); buzz([120, 60, 120]);
+    const out = [], put = () => { const t = $('term'); if (t && me === run) t.textContent = out.join('\n'); };
+    const lines = [
+      '> PANIC.EXE v6.6.6 loaded', `> device: ${f.dev}`, `> display: ${f.scr}`, f.tz && `> timezone: ${f.tz}`,
+      '> analyzing life choices…', '> procrastination level: CRITICAL', '> personality: update required',
+      '> installing artificial intelligence…', '> removing natural stupidity…', '> ERROR: stupidity cannot be removed',
+    ].filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      if (me !== run) return;
+      out.push(lines[i]); put(); const ld = $('ld'); if (ld) ld.style.width = Math.min(99, Math.round(((i + 1) / lines.length) * 99)) + '%';
+      await sleep(850);
+    }
+    if (me !== run) return;
+    PX.sfx('malfunction'); buzz(80);
+    // cascading pop-ups: every OK opens another one
+    let k = 0;
+    const pop = () => {
+      if (me !== run || k >= 14) return;
+      const [t, m] = POPS[k % POPS.length], w = document.createElement('div');
+      w.className = 'win'; w.style.left = (4 + ((k * 7) % 18)) + '%'; w.style.top = (150 + ((k * 37) % 300)) + 'px';
+      w.innerHTML = `<b>${esc(t)}</b><p>${esc(m)}</p><button>OK</button>`;
+      w.querySelector('button').onclick = () => { w.remove(); PX.synth('tick'); pop(); pop(); };
+      app.appendChild(w); k++;
+    };
+    for (let i = 0; i < 4; i++) { if (me !== run) return; pop(); PX.synth('error'); await sleep(900); }
+    await sleep(5000); if (me !== run) return;
+    set(`<div class="kick r">Phase 2 // scanning</div><h1 class="d r">SCANNING HUMAN</h1>
+      <div class="scan"><div class="scanbar"></div><span id="sr" class="dim">please look intelligent</span></div><p class="small">Fictional scan. No camera, no sensors.</p>`);
+    PX.sfx('scan'); await sleep(3200); if (me !== run) return;
+    const sr = $('sr'); if (sr) { sr.className = 'g'; sr.textContent = `RESULT: PROBABLY HUMAN (${50 + Math.floor(Math.random() * 30)}%)`; }
+  },
+  mission(s, me) {
+    const m = s.mission, end = Date.now() + m.left;
+    const choices = m.type === 'nothing'
+      ? `<div class="four">${m.buttons.map((b, i) => `<button class="btn d ${i % 2 ? 'b' : 'a'}" data-v="b">${esc(b)}</button>`).join('')}</div>`
+      : `<button class="btn a d" data-v="a">${esc(m.a)}</button><button class="btn b d" data-v="b">${esc(m.b)}</button>`;
+    set(`<div class="kick">Mission ${m.i + 1} of ${m.total}</div><h2 class="d">${esc(m.q)}</h2>
+      <div id="cd" class="count d">–</div><div id="ch" style="display:flex;flex-direction:column;gap:12px">${choices}</div><p id="lk" class="small"></p>`);
+    PX.sfx('error', 0.5); buzz(60);
+    let voted = s.voted, last = -1;
+    const lock = (label) => { app.querySelectorAll('#ch button').forEach((b) => { b.disabled = true; }); $('lk').textContent = label; };
+    if (voted) lock('LOCKED IN.');
+    app.querySelectorAll('#ch button').forEach((b) => { b.onclick = () => {
+      if (voted) return;
+      voted = b.dataset.v; send({ t: 'vote', m: m.id, v: voted }); PX.synth('tick'); buzz(40);
+      lock(m.type === 'nothing' ? `You pressed "${b.textContent}". It was not nothing.` : `LOCKED IN: ${b.textContent}`);
+    }; });
+    clock = setInterval(() => {
+      const sec = Math.max(0, Math.ceil((end - Date.now()) / 1000)), cd = $('cd');
+      if (!cd || me !== run) return clearInterval(clock);
+      cd.textContent = sec;
+      if (sec !== last && sec <= 5 && sec > 0) PX.synth('tick');
+      last = sec;
+    }, 200);
+  },
+  result(s) {
+    const r = s.result || {}, l = s.last || { label: '–', delta: 0, quip: '' }, tot = (r.a + r.b) || 1;
+    const good = l.delta > 0;
+    set(`<div class="kick">Mission ${s.mission ? s.mission.i + 1 : ''} // verdict</div>
+      <h2 class="d ${good ? 'g' : 'r'}">${esc(l.label)}</h2><p>${esc(l.quip)}</p>
+      <h1 class="d ${good ? 'g' : 'r'}">${l.delta > 0 ? '+' : ''}${l.delta}</h1>
+      <div class="row"><span>${esc(r.la)}</span><span>${r.a}</span></div><div class="bar"><i style="width:${(100 * r.a) / tot}%"></i></div>
+      <div class="row"><span>${esc(r.lb)}</span><span>${r.b}</span></div><div class="bar b"><i style="width:${(100 * r.b) / tot}%"></i></div>
+      <div class="grow"></div><p class="small">Fictional survival score: ${s.score}. Look at the main screen.</p>`);
+    PX.sfx(good ? 'win' : 'fail', 0.5); buzz(good ? 40 : [80, 40, 80]);
+  },
+  stats(s) {
+    set(`<div class="kick">Phase 4 // collective judgement</div><h1 class="d">LOOK UP</h1>
+      <p>The AI is reviewing this room's decisions on the main screen. It is not going well.</p>
+      <div class="grow"></div><p class="small">Your fictional score so far: ${s.score}</p>`);
+  },
+  reveal(s) {
+    const f = s.final || { score: s.score, rank: '', hero: false, toaster: false };
+    set(`<div class="kick g">Phase 5 // the truth</div><h2 class="d g">RELAX. YOUR PHONE WAS NEVER HACKED.</h2>
+      <p>Humanity, however, remains questionable.</p>
+      <div class="score d ${f.score >= 60 ? 'g' : 'r'}">${f.score}</div>
+      <h2 class="d" style="text-align:center">${esc(f.rank)}</h2>
+      <p class="small" style="text-align:center">fictional survival score for ${esc(myName)}${f.toaster ? ' · confirmed toaster' : ''}${f.hero ? ' · there was no stranger: kindness refunded, +40' : ''}</p>
+      <div class="grow"></div><h2 class="d">PANIC<span class="r">.EXE</span></h2>
+      <p class="small">One QR code. Zero dignity. Five seconds to survive. Everything you saw happened inside this web page.</p>`);
+    PX.sfx('impact', 0.6); buzz(200);
+  },
+  stopped() {
+    PX.stop();
+    set(`<h1 class="d g">SIMULATION STOPPED</h1><p>Everything is fine. Nothing on your phone was accessed or changed. The host paused the show.</p>`);
+  },
+};
+</script>
+</body>
+</html>

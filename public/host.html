@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PANIC.EXE // host</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  body { padding:14px; max-width:560px; margin:0 auto; }
+  h1 { font-size:54px; margin:0 0 6px; }
+  #st { border:1px solid var(--line); background:var(--panel); padding:10px; margin:10px 0; font-size:14px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+  .btn { font-size:26px; padding:14px 8px; }
+  .wide { grid-column:1 / 3; font-size:40px; }
+  .sm .btn { font-size:18px; padding:10px 6px; border-color:var(--line); }
+  .kick { font-size:11px; color:var(--dim); letter-spacing:.14em; margin:10px 0 6px; }
+  #err { color:var(--r); }
+</style>
+</head>
+<body>
+<h1 class="d">PANIC<span class="r">.EXE</span> HOST</h1>
+<div id="st">connecting…</div><div id="err"></div>
+<div class="grid">
+  <button class="btn a d wide" data-a="next">NEXT ▶</button>
+  <button class="btn d" data-a="takeover">TAKEOVER</button>
+  <button class="btn d" data-a="close">CLOSE VOTE</button>
+  <button class="btn d" data-a="stats">RESULTS</button>
+  <button class="btn d" data-a="reveal">FINAL REVEAL</button>
+  <button class="btn d" data-a="reset">RESET</button>
+  <button class="btn b d" data-a="stop">EMERGENCY STOP</button>
+</div>
+<div class="kick">AI CHARACTERS (ad-lib on the main speakers)</div>
+<div class="grid sm">
+  <button class="btn d" data-a="line:ad_hacker">HACKER</button><button class="btn d" data-a="line:ad_panic">PANIC AI</button>
+  <button class="btn d" data-a="line:ad_gamer">ANGRY GAMER</button><button class="btn d" data-a="line:ad_narrator">NARRATOR</button>
+  <button class="btn d wide" style="font-size:18px" data-a="line:ad_corp">CORPORATE AI</button>
+</div>
+<div class="kick">SOUND EFFECTS</div>
+<div class="grid sm" id="fx"></div>
+<p class="dim" style="font-size:12px">NEXT walks the whole show: lobby → takeover → 7 missions (each closes itself after the countdown) → results → reveal.</p>
+
+<script src="/common.js"></script>
+<script>
+const K = new URLSearchParams(location.search).get('k') || '';
+$('fx').innerHTML = ['glitch', 'error', 'scan', 'countdown', 'impact', 'malfunction', 'fail', 'win'].map((f) => `<button class="btn d" data-a="sfx:${f}">${f}</button>`).join('');
+document.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
+  const r = await postJSON('/host', { k: K, a: b.dataset.a });
+  $('err').textContent = r.ok ? '' : 'Not authorised: open this page with the ?k= link printed by the server.';
+  tick();
+}; });
+async function tick() {
+  try {
+    const s = await (await fetch('/s?c=999999999', { cache: 'no-store' })).json(), m = s.mission;
+    $('st').innerHTML = `<b>${esc(s.phase.toUpperCase())}</b> · ${s.n} connected` + (m ? `<br>Mission ${m.i + 1}/${m.total}: ${esc(m.a)} ${m.ca} · ${esc(m.b)} ${m.cb}` + (s.phase === 'mission' ? ` · ${Math.ceil(m.left / 1000)}s` : '') : '');
+  } catch (_) { $('st').textContent = 'offline'; }
+}
+setInterval(tick, 1000); tick();
+</script>
+</body>
+</html>

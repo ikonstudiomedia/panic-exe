@@ -1,0 +1,32 @@
+/* PANIC.EXE shared look. Display: Barlow Condensed 900. Body: JetBrains Mono 300. Both SIL OFL (Google Fonts). */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@900&family=JetBrains+Mono:wght@300&display=swap');
+
+:root { --bg:#0a0b0c; --panel:#121416; --line:#24282c; --r:#ff2a3c; --g:#3dff7a; --w:#f2f4f3; --dim:#7c858c; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; background:var(--bg); color:var(--w); }
+body { font-family:'JetBrains Mono', monospace; font-weight:300; font-size:16px; line-height:1.45; }
+.d { font-family:'Barlow Condensed', sans-serif; font-weight:900; text-transform:uppercase; letter-spacing:-.015em; line-height:.86; }
+.r { color:var(--r); } .g { color:var(--g); } .dim { color:var(--dim); }
+button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; }
+
+/* CRT: static scanlines and a soft vignette. No flashing. */
+.crt::before { content:''; position:fixed; inset:0; z-index:90; pointer-events:none;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); }
+.crt::after { content:''; position:fixed; inset:0; z-index:91; pointer-events:none;
+  background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
+
+/* Glitch: a slow chromatic offset on text, well under 3 changes per second. */
+.glitch { text-shadow:2px 0 var(--r), -2px 0 var(--g); animation:gl 1.6s steps(1) infinite; }
+@keyframes gl { 0%,100% { text-shadow:2px 0 var(--r), -2px 0 var(--g); transform:none; }
+  40% { text-shadow:-3px 0 var(--r), 3px 0 var(--g); transform:translateX(2px); }
+  70% { text-shadow:3px 1px var(--r), -1px -1px var(--g); transform:translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { .glitch, .scanbar, .shake { animation:none !important; } }
+
+.btn { display:block; width:100%; border:2px solid var(--w); background:transparent; padding:16px 12px; font-size:34px; }
+.btn.a { border-color:var(--g); color:var(--g); }
+.btn.b { border-color:var(--r); color:var(--r); }
+.btn:active { background:var(--w); color:#000; }
+.btn[disabled] { opacity:.35; }
+.bar { height:14px; background:var(--line); position:relative; }
+.bar i { position:absolute; left:0; top:0; bottom:0; background:var(--g); transition:width .4s; }
+.bar.b i { background:var(--r); }
